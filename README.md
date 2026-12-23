@@ -52,27 +52,27 @@ Mặc định chỉ thêm dòng mới. Chế độ cập nhật theo khóa yêu 
 - Báo cáo hiện tại có chế độ nháp. Với kỳ đã kết thúc và có lịch sử, Admin chốt và xuất Excel gồm **Tổng hợp** và **Chi tiết**. Chốt lại cần lý do và giữ các phiên bản cũ. Có thể điều chỉnh một dòng mỗi lần chốt lại, gồm người phụ trách, trạng thái, tiến độ, hạn, vướng mắc và cờ hoàn thành trong tuần.
 - Các cột báo cáo tuần trong Excel cũ là dữ liệu đối chiếu. Hệ thống dựng số liệu theo lịch sử kể từ lần nhập đầu tiên. Bản chốt được lưu cố định. Các điều chỉnh báo cáo chỉ áp dụng cho phiên bản mới. Lịch sử đơn hàng vẫn phản ánh dữ liệu tác nghiệp.
 
-## Đưa lên Cloudflare Workers
+## Đưa lên Worker theodoidonhangbantm qua GitHub
 
-1. Đăng nhập tài khoản Cloudflare được phép tạo Workers và D1. Nếu tên Worker đã dùng, đổi trường `name` trong `wrangler.jsonc`.
-2. Tạo D1 và thay chuỗi UUID mẫu trong trường `database_id` bằng ID thật. Giữ tên binding `DB`.
+1. Giải nén và đưa các tệp vào thư mục gốc của repo đã kết nối với Worker **theodoidonhangbantm**. Kiểm tra `package.json`, `wrangler.jsonc`, `public/`, `src/` và `migrations/` cùng nằm ở thư mục gốc đã chọn trong Workers Builds.
+2. Trong Cloudflare, mở **Workers & Pages → theodoidonhangbantm → Settings → Builds**. Để trống mục **Build command** vì Wrangler chạy `npm run build` từ cấu hình dự án. Đặt **Deploy command** là `npx wrangler deploy`. Sau đó commit nguồn lên nhánh đã kết nối hoặc chạy lại build.
+3. Cấu hình dùng binding `DB` với D1 tên `quan-ly-don-hang`. Wrangler hỗ trợ tự tìm hoặc cấp phát D1 theo cấu hình không chứa ID. Nếu build báo thiếu quyền cấp phát, hãy xác nhận tài khoản Cloudflare chứa Worker và D1. Nếu đã có D1 chứa dữ liệu cần giữ, kiểm tra UUID trong **Storage & databases → D1** và khai báo UUID thật trong `d1_databases[0].database_id` trước khi deploy. Giữ `database_name` đúng tên D1 đó.
+4. Sau deploy đầu tiên, tạo bảng bằng migration từ PowerShell ở thư mục dự án. Lệnh dưới dùng D1 tên `quan-ly-don-hang`. Nếu đã khai báo D1 khác tên, truyền tên D1 thật cho lệnh migration, ví dụ `npx wrangler d1 migrations apply TEN_D1 --remote`.
 
    ```powershell
    npm ci
    npx wrangler login
-   npx wrangler d1 create quan-ly-don-hang
+   npm run migrate:remote
    ```
 
-3. Tạo hai giá trị riêng cho môi trường thật, chạy migration trên D1 từ xa và triển khai.
+   Nếu D1 đã tồn tại, có thể chạy bước migration trước khi GitHub triển khai. Wrangler ghi nhận các migration đã áp dụng nên chạy lại sẽ chỉ áp dụng các migration còn thiếu.
 
-   ```powershell
-   node scripts/local-secrets.mjs .env.production-secrets
-   npx wrangler d1 migrations apply DB --remote
-   npm run deploy -- --secrets-file .env.production-secrets
-   ```
+5. Trong **Settings → Variables and Secrets**, thêm hai biến kiểu **Secret** là `SETUP_TOKEN` và `PASSWORD_PEPPER`. Tạo hai giá trị riêng, ngẫu nhiên và có ít nhất 32 ký tự. Có thể dùng `node scripts/local-secrets.mjs .env.production-secrets` để tạo tệp riêng trên máy. Giữ tệp này ngoài GitHub. Nếu nâng cấp hệ thống đang dùng, giữ nguyên `PASSWORD_PEPPER` hiện tại để mật khẩu tiếp tục xác thực được.
+6. Mở URL Worker đang hoạt động, thêm `/setup-admin`, nhập khóa `SETUP_TOKEN` và đặt mật khẩu Admin. Sau khi tạo Admin, có thể xóa riêng `SETUP_TOKEN` khỏi Worker. Nếu đã có Admin, mở thẳng trang đăng nhập.
+7. Kiểm tra đăng nhập, tạo tài khoản mẫu và thử nhập vài dòng. Có thể sao lưu bằng D1 Time Travel hoặc `npx wrangler d1 export DB --remote --output backup.sql`. Lưu bản sao ở kho nội bộ.
 
-4. Mở URL `workers.dev` do Wrangler in ra, thêm `/setup-admin`, nhập khóa trong `.env.production-secrets` và mật khẩu Admin mới. Sau khi khởi tạo, có thể xóa khóa setup khỏi Worker bằng `npx wrangler secret delete SETUP_TOKEN`. Giữ `PASSWORD_PEPPER` trong kho bí mật của tổ chức. Đổi giá trị này đột ngột làm mật khẩu hiện tại không còn xác thực được.
-5. Cấp tài khoản, thử một tài khoản nhân viên và vài dòng dữ liệu mẫu ở môi trường thử trước khi nhập dữ liệu thật. Đồng thời kiểm tra chức năng đăng nhập, hạn mức CPU và số lượt đọc/ghi trên gói Cloudflare thực tế. Các chức năng xác thực chạy trong Worker và dùng HTTPS với cookie HttpOnly.
-6. Khi sao lưu, dùng D1 Time Travel theo gói và tải bản sao SQL riêng bằng `npx wrangler d1 export DB --remote --output backup.sql`. Bảo quản bản sao trong kho nội bộ vì chứa thông tin đơn, tài khoản và dữ liệu băm mật khẩu. Thử phục hồi vào một D1 thử nghiệm riêng.
+### Triển khai bằng Wrangler trên máy
 
-Tài liệu Cloudflare: [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) · [D1 Getting started](https://developers.cloudflare.com/d1/get-started/) · [Giới hạn D1](https://developers.cloudflare.com/d1/platform/limits/) · [Wrangler secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+Chạy `npm ci`, `npx wrangler login`, sau đó `npm run deploy`. Tiếp tục chạy migration và đặt secrets như trên. Khi có sẵn tệp secrets riêng trên máy, có thể triển khai và nạp hai secret cùng lúc bằng `npm run deploy -- --secrets-file .env.production-secrets`.
+
+[Nguồn Cloudflare về tự cấp phát tài nguyên](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/) · [Cấu hình Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)

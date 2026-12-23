@@ -6,16 +6,17 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
-    "dev": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy",
-    "migrate": "wrangler d1 migrations apply DB --local"
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate": "wrangler d1 migrations apply DB --local",
+    "migrate:remote": "wrangler d1 migrations apply quan-ly-don-hang --remote"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "fflate": "^0.8.2"
+    "fflate": "0.8.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

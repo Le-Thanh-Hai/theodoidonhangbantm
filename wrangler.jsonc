@@ -1,12 +1,21 @@
 {
-  "name": "quan-ly-don-hang",
+  "name": "theodoidonhangbantm",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
-  "d1_databases": [{
-    "binding": "DB", "database_name": "quan-ly-don-hang",
-    "database_id": "00000000-0000-0000-0000-000000000000",
-    "migrations_dir": "migrations"
-  }]
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "quan-ly-don-hang",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "build": {
+    "command": "npm run build"
+  }
 }
