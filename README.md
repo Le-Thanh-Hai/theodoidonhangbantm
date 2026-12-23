@@ -4,19 +4,19 @@ Website tiếng Việt dùng Cloudflare Workers, D1 và TypeScript. Admin phân 
 
 ## Chạy thử trên máy tính
 
-1. Cài Node.js 24 LTS. Giải nén và mở PowerShell trong thư mục có tệp `package.json`.
-2. Chạy các lệnh sau.
+1. Cài Node.js 24 LTS. Giải nén và mở PowerShell trong thư mục chứa `package.json`.
+2. Chạy tuần tự.
 
    ```powershell
    npm ci
-   node scripts/local-secrets.mjs
    npm run migrate
    npm run dev
    ```
 
-3. Mở `http://localhost:8787/setup-admin`. Mở tệp `.dev.vars` trên máy, sao chép giá trị của `SETUP_TOKEN`, nhập cùng email và mật khẩu Admin do anh tự chọn. Dùng ít nhất 14 ký tự.
-4. Đăng nhập và mở **Tài khoản**. Chọn **Tạo tài khoản mẫu** để cấp NV01–NV10 theo họ tên trong Word. Có thể cấp từng tài khoản và nhập email thật ngay từ đầu. Email mẫu dùng miền `example.com`. Mỗi mật khẩu khởi tạo được tạo riêng, hiển thị một lần và phải đổi ở lần đăng nhập đầu. Tài khoản hiện tại và mật khẩu Word không được đưa vào gói mã nguồn.
-5. Chạy `npm run check` để kiểm tra TypeScript. Dữ liệu chạy thử nằm trong `.wrangler/`.
+3. Mở `http://localhost:8787`. Đăng nhập bằng mã hoặc email trong danh mục anh đã cung cấp. Admin dùng `ADMIN` hoặc `admin@pvcfc.com.vn`. Nhân viên dùng `NV01`–`NV10` hoặc `nv01@pvcfc.com.vn`–`nv10@pvcfc.com.vn`.
+4. Website yêu cầu mỗi tài khoản đặt mật khẩu riêng dài ít nhất 14 ký tự trong lần đăng nhập đầu. Sau khi đổi, đăng nhập lại bằng mật khẩu mới. Admin có thể chỉnh thông tin tài khoản và cấp lại mật khẩu khởi tạo trong mục **Tài khoản**.
+
+Migration `0002_seed_accounts.sql` tạo 11 tài khoản với mật khẩu mặc định theo danh mục đã cung cấp. Migration chứa giá trị băm và salt của từng tài khoản. Lệnh migration có thể chạy lại mà không ghi đè tài khoản hoặc mật khẩu đã thay đổi. Người dùng có thể đăng nhập ngay ở trang chủ sau khi migrations chạy xong.
 
 ## Nhập Excel nghiệp vụ
 
@@ -52,27 +52,14 @@ Mặc định chỉ thêm dòng mới. Chế độ cập nhật theo khóa yêu 
 - Báo cáo hiện tại có chế độ nháp. Với kỳ đã kết thúc và có lịch sử, Admin chốt và xuất Excel gồm **Tổng hợp** và **Chi tiết**. Chốt lại cần lý do và giữ các phiên bản cũ. Có thể điều chỉnh một dòng mỗi lần chốt lại, gồm người phụ trách, trạng thái, tiến độ, hạn, vướng mắc và cờ hoàn thành trong tuần.
 - Các cột báo cáo tuần trong Excel cũ là dữ liệu đối chiếu. Hệ thống dựng số liệu theo lịch sử kể từ lần nhập đầu tiên. Bản chốt được lưu cố định. Các điều chỉnh báo cáo chỉ áp dụng cho phiên bản mới. Lịch sử đơn hàng vẫn phản ánh dữ liệu tác nghiệp.
 
-## Đưa lên Worker theodoidonhangbantm qua GitHub
+## Triển khai bản riêng trên Cloudflare
 
-1. Giải nén và đưa các tệp vào thư mục gốc của repo đã kết nối với Worker **theodoidonhangbantm**. Kiểm tra `package.json`, `wrangler.jsonc`, `public/`, `src/` và `migrations/` cùng nằm ở thư mục gốc đã chọn trong Workers Builds.
-2. Trong Cloudflare, mở **Workers & Pages → theodoidonhangbantm → Settings → Builds**. Để trống mục **Build command** vì Wrangler chạy `npm run build` từ cấu hình dự án. Đặt **Deploy command** là `npx wrangler deploy`. Sau đó commit nguồn lên nhánh đã kết nối hoặc chạy lại build.
-3. Cấu hình dùng binding `DB` với D1 tên `quan-ly-don-hang`. Wrangler hỗ trợ tự tìm hoặc cấp phát D1 theo cấu hình không chứa ID. Nếu build báo thiếu quyền cấp phát, hãy xác nhận tài khoản Cloudflare chứa Worker và D1. Nếu đã có D1 chứa dữ liệu cần giữ, kiểm tra UUID trong **Storage & databases → D1** và khai báo UUID thật trong `d1_databases[0].database_id` trước khi deploy. Giữ `database_name` đúng tên D1 đó.
-4. Sau deploy đầu tiên, tạo bảng bằng migration từ PowerShell ở thư mục dự án. Lệnh dưới dùng D1 tên `quan-ly-don-hang`. Nếu đã khai báo D1 khác tên, truyền tên D1 thật cho lệnh migration, ví dụ `npx wrangler d1 migrations apply TEN_D1 --remote`.
+Bản này dùng Worker `theodoidonhangbantm-dangnhap` và cơ sở dữ liệu D1 `quan-ly-don-hang-dang-nhap`. Tạo Worker mới và để Wrangler tìm hoặc tạo D1 theo tên cấu hình. Giữ cơ sở dữ liệu này riêng với bản v2 vì bản cũ sử dụng cấu hình xác thực khác. Dữ liệu nghiệp vụ từ bản cũ có thể nhập lại qua Excel sau khi đăng nhập.
 
-   ```powershell
-   npm ci
-   npx wrangler login
-   npm run migrate:remote
-   ```
+1. Với GitHub, đưa nội dung gói lên thư mục gốc của repo hoặc nhánh dùng cho Worker mới. Trong **Workers Builds**, dùng **Deploy command** `npx wrangler deploy`. Có thể để trống **Build command** vì Wrangler chạy lệnh build từ `wrangler.jsonc`.
+2. Với dòng lệnh trên máy, chạy `npm ci`, `npx wrangler login` và `npm run deploy`.
+3. Sau lần deploy đầu, chạy `npm run migrate:remote` từ thư mục dự án để tạo bảng và nạp tài khoản mẫu. Sau đó mở URL mới do Cloudflare cung cấp và đăng nhập tại trang chủ.
 
-   Nếu D1 đã tồn tại, có thể chạy bước migration trước khi GitHub triển khai. Wrangler ghi nhận các migration đã áp dụng nên chạy lại sẽ chỉ áp dụng các migration còn thiếu.
+Mật khẩu mặc định trong danh mục ngắn và dễ đoán. Nếu chạy trên Cloudflare, nên giới hạn người có thể truy cập bằng Cloudflare Access trước khi nạp tài khoản mẫu. Mỗi người đổi mật khẩu trước khi dùng chức năng nghiệp vụ. Nhập dữ liệu thật sau khi tài khoản đã được bàn giao và đổi mật khẩu.
 
-5. Trong **Settings → Variables and Secrets**, thêm hai biến kiểu **Secret** là `SETUP_TOKEN` và `PASSWORD_PEPPER`. Tạo hai giá trị riêng, ngẫu nhiên và có ít nhất 32 ký tự. Có thể dùng `node scripts/local-secrets.mjs .env.production-secrets` để tạo tệp riêng trên máy. Giữ tệp này ngoài GitHub. Nếu nâng cấp hệ thống đang dùng, giữ nguyên `PASSWORD_PEPPER` hiện tại để mật khẩu tiếp tục xác thực được.
-6. Mở URL Worker đang hoạt động, thêm `/setup-admin`, nhập khóa `SETUP_TOKEN` và đặt mật khẩu Admin. Sau khi tạo Admin, có thể xóa riêng `SETUP_TOKEN` khỏi Worker. Nếu đã có Admin, mở thẳng trang đăng nhập.
-7. Kiểm tra đăng nhập, tạo tài khoản mẫu và thử nhập vài dòng. Có thể sao lưu bằng D1 Time Travel hoặc `npx wrangler d1 export DB --remote --output backup.sql`. Lưu bản sao ở kho nội bộ.
-
-### Triển khai bằng Wrangler trên máy
-
-Chạy `npm ci`, `npx wrangler login`, sau đó `npm run deploy`. Tiếp tục chạy migration và đặt secrets như trên. Khi có sẵn tệp secrets riêng trên máy, có thể triển khai và nạp hai secret cùng lúc bằng `npm run deploy -- --secrets-file .env.production-secrets`.
-
-[Nguồn Cloudflare về tự cấp phát tài nguyên](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/) · [Cấu hình Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+[Nguồn Cloudflare về tự cấp phát tài nguyên](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/) · [Cấu hình Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)

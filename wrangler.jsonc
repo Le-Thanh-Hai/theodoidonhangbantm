@@ -1,5 +1,5 @@
 {
-  "name": "theodoidonhangbantm",
+  "name": "theodoidonhangbantm-dangnhap",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
@@ -11,11 +11,12 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "quan-ly-don-hang",
+      "database_name": "quan-ly-don-hang-dang-nhap",
       "migrations_dir": "migrations"
     }
   ],
   "build": {
     "command": "npm run build"
-  }
+  },
+  "preview_urls": false
 }

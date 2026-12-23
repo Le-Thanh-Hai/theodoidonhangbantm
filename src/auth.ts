@@ -11,19 +11,17 @@ function equal(a: string,b: string) {
   for (let index=0;index<b.length;index++) mismatch |= (a.charCodeAt(index)||0)^b.charCodeAt(index);
   return mismatch===0;
 }
-type AuthEnv = Env & { PASSWORD_PEPPER?: string };
-async function derive(env: AuthEnv, password: string, salt: Uint8Array<ArrayBuffer>) {
-  check(env.PASSWORD_PEPPER && env.PASSWORD_PEPPER.length>=32,'Máy chủ chưa cấu hình PASSWORD_PEPPER.',503);
-  const key = await crypto.subtle.importKey('raw',encoder.encode(password+'\0'+env.PASSWORD_PEPPER),'PBKDF2',false,['deriveBits']);
+async function derive(password: string, salt: Uint8Array<ArrayBuffer>) {
+  const key = await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveBits']);
   return encode(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:100000},key,256)));
 }
-async function hash(env: AuthEnv, password: string) {
+async function hash(password: string) {
   const salt = random(18);
-  return encode(salt)+'.'+await derive(env,password,salt);
+  return encode(salt)+'.'+await derive(password,salt);
 }
-async function verifies(env: AuthEnv, password: string, stored?: string) {
+async function verifies(password: string, stored?: string) {
   const [salt, expected] = stored?.split('.') ?? [encode(new Uint8Array(18)), '0'.repeat(43)];
-  return equal(await derive(env,password,decode(salt)),expected);
+  return equal(await derive(password,decode(salt)),expected);
 }
 function password(value: unknown) {
   check(typeof value==='string' && value.length>=14 && value.length<=200,'Mật khẩu cần từ 14 đến 200 ký tự.');
@@ -62,50 +60,35 @@ async function throttle(env: Env, keys: string[]) {
     window=CASE WHEN window<? THEN excluded.window ELSE window END RETURNING count`).bind(key,now,cutoff,cutoff)));
   check(results.every((row,index)=>Number((row.results[0] as {count:number}).count) <= (index ? 8 : 35)),'Đã vượt số lần thử. Vui lòng thử lại sau tối đa 15 phút.',429);
 }
-export async function publicAuth(env: AuthEnv, req: Request, path: string) {
+export async function publicAuth(env: Env, req: Request, path: string) {
   const db = env.DB;
-  if (path==='/setup' && req.method==='GET') {
-    const admin = await db.prepare("SELECT id FROM users WHERE role='admin'").first();
-    return json({available:!admin && !!env.SETUP_TOKEN});
-  }
-  if (req.method!=='POST') return;
-  if (path==='/setup') {
+  if (path==='/login' && req.method==='POST') {
     const data = await body(req,2000);
-    check(env.SETUP_TOKEN && env.SETUP_TOKEN.length>=32,'Chưa cấu hình khóa khởi tạo.',503);
-    const key = clean(data.token,200);
-    check(equal(await digest(key),await digest(env.SETUP_TOKEN)),'Khóa khởi tạo không đúng.',403);
-    const exists = await db.prepare("SELECT id FROM users WHERE role='admin'").first();
-    check(!exists,'Admin đã được khởi tạo.',409);
-    const name = clean(data.name) || 'Quản trị viên';
-    const result = await db.prepare("INSERT INTO users(id,name,email,role,must_change,password) VALUES('ADMIN',?,?,'admin',0,?) ON CONFLICT DO NOTHING")
-      .bind(name,email(data.email),await hash(env,password(data.password))).run();
-    check(result.meta.changes===1,'Admin đã được khởi tạo.',409);
-    await audit(db,'ADMIN','setup').run();
-    return json({ok:true},201);
-  }
-  if (path==='/login') {
-    const data = await body(req,2000);
-    const address = email(data.email);
-    const supplied = clean(data.password,200) === '' ? '' : data.password;
-    check(typeof supplied==='string','Mật khẩu không hợp lệ.');
+    const login = clean(data.login,120);
+    const usingCode = /^(?:ADMIN|NV(?:0[1-9]|10))$/i.test(login);
+    const identifier = usingCode ? login.toUpperCase() : email(login);
+    const supplied = data.password;
+    check(typeof supplied==='string' && supplied.length>0 && supplied.length<=200,'Mật khẩu không hợp lệ.');
     const client = req.headers.get('CF-Connecting-IP') || 'local';
-    await throttle(env, ['ip:'+await digest(client),'email:'+await digest(address)]);
-    const user = await db.prepare('SELECT * FROM users WHERE email=?').bind(address).first<User & {password:string}>();
-    check(await verifies(env,supplied,user?.password) && user?.active,'Email hoặc mật khẩu không đúng.',401);
+    const user = await db.prepare(usingCode?'SELECT * FROM users WHERE id=?':'SELECT * FROM users WHERE email=?')
+      .bind(identifier).first<User & {password:string}>();
+    const rateKey = 'account:'+await digest(user?.email ?? identifier);
+    await throttle(env, ['ip:'+await digest(client),rateKey]);
+    check(await verifies(supplied,user?.password) && user?.active,'Email, mã tài khoản hoặc mật khẩu không đúng.',401);
     const now=Date.now(), value=encode(random(32));
     const results=await db.batch([
       db.prepare('INSERT INTO sessions SELECT ?,id,?,? FROM users WHERE id=? AND active=1 AND password=?')
         .bind(await digest(value),now+DAY,now,user.id,user.password),
       db.prepare('UPDATE users SET last_seen=? WHERE id=? AND active=1 AND password=?').bind(now,user.id,user.password),
       db.prepare(`INSERT INTO access_log(user_id,action,at) SELECT id,'login',? FROM users WHERE id=? AND active=1 AND password=?`).bind(now,user.id,user.password),
-      db.prepare('DELETE FROM attempts WHERE key=?').bind('email:'+await digest(address)),
+      db.prepare('DELETE FROM attempts WHERE key=?').bind(rateKey),
       db.prepare('DELETE FROM sessions WHERE user_id=? AND expires<=?').bind(user.id,now),
     ]);
     check(results[0].meta.changes===1,'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.',401);
     return json({id:user.id,name:user.name,role:user.role,email:user.email,must_change:user.must_change},200,{'Set-Cookie':setCookie(req,value,86400)});
   }
 }
-export async function account(env: AuthEnv, req: Request, path: string, user: Session) {
+export async function account(env: Env, req: Request, path: string, user: Session) {
   const db=env.DB;
   if (path==='/me' && req.method==='GET') {
     const {token,seen,...profile}=user;
@@ -120,12 +103,12 @@ export async function account(env: AuthEnv, req: Request, path: string, user: Se
     check(typeof input.current==='string' && input.current.length<=200,'Mật khẩu hiện tại không hợp lệ.');
     const selected=await db.prepare('SELECT password FROM users WHERE id=?').bind(user.id).first<string>('password');
     await throttle(env,['password:'+user.id]);
-    check(await verifies(env,input.current,selected ?? undefined),'Mật khẩu hiện tại không đúng.');
+    check(await verifies(input.current,selected ?? undefined),'Mật khẩu hiện tại không đúng.');
     const next=password(input.password);
     check(input.current!==next,'Hãy chọn một mật khẩu mới.');
     const saved=await db.batch([
       db.prepare('UPDATE users SET password=?,must_change=0 WHERE id=? AND active=1 AND password=?')
-        .bind(await hash(env,next),user.id,selected),
+        .bind(await hash(next),user.id,selected),
       db.prepare('DELETE FROM sessions WHERE user_id=?').bind(user.id),
       audit(db,user.id,'password_changed'),
     ]);
@@ -133,7 +116,7 @@ export async function account(env: AuthEnv, req: Request, path: string, user: Se
     return json({ok:true},200,{'Set-Cookie':setCookie(req,'',0)});
   }
 }
-export async function users(env: AuthEnv, req: Request, parts: string[], user: Session) {
+export async function users(env: Env, req: Request, parts: string[], user: Session) {
   const db=env.DB;
   const columns='id,name,email,role,active,must_change,last_seen';
   if (req.method==='GET') return json((await db.prepare('SELECT '+columns+' FROM users ORDER BY id').all()).results);
@@ -144,7 +127,7 @@ export async function users(env: AuthEnv, req: Request, parts: string[], user: S
     const pass=encode(random(18));
     const target=email(input.email);
     const result=await db.prepare("INSERT INTO users(id,name,email,role,password) VALUES(?,?,?,'member',?) ON CONFLICT DO NOTHING")
-      .bind(id,name,target,await hash(env,pass)).run();
+      .bind(id,name,target,await hash(pass)).run();
     check(result.meta.changes===1,'Mã hoặc email đã tồn tại.',409);
     await audit(db,user.id,'user_created',id).run();
     return json({id,password:pass},201);
@@ -156,7 +139,7 @@ export async function users(env: AuthEnv, req: Request, parts: string[], user: S
   if (parts[2]==='reset' && req.method==='POST') {
     const pass=encode(random(18));
     await db.batch([
-      db.prepare('UPDATE users SET password=?,must_change=1 WHERE id=?').bind(await hash(env,pass),id),
+      db.prepare('UPDATE users SET password=?,must_change=1 WHERE id=?').bind(await hash(pass),id),
       db.prepare('DELETE FROM sessions WHERE user_id=?').bind(id),audit(db,user.id,'user_reset',id),
     ]);
     return json({id,password:pass});

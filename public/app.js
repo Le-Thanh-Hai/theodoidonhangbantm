@@ -66,30 +66,24 @@ function modal(title,content) {
   dialogBody.querySelector('#close-dialog').onclick=()=>dialog.close();
   if (!dialog.open) dialog.showModal();
 }
-function authView(mode=location.pathname==='/setup-admin'?'setup':'login') {
+function authView(mode='login') {
   if (state.user?.must_change) mode='password';
   const definitions={
-    login:['Đăng nhập','Sử dụng email và mật khẩu được cấp.',textInput('email','Email','','type="email" autocomplete="username" required')+textInput('password','Mật khẩu','','type="password" autocomplete="current-password" required'),'Đăng nhập'],
-    setup:['Khởi tạo quản trị viên','Thiết lập tài khoản Admin đầu tiên.',textInput('token','Khóa khởi tạo','','type="password" autocomplete="off" required')+textInput('name','Tên hiển thị','Quản trị viên','required')+textInput('email','Email quản trị','','type="email" autocomplete="username" required')+textInput('password','Mật khẩu mới','','type="password" autocomplete="new-password" minlength="14" required'),'Tạo quản trị viên'],
+    login:['Đăng nhập','Dùng email hoặc mã tài khoản và mật khẩu được cấp.',textInput('login','Email hoặc mã tài khoản','','type="text" autocomplete="username" required')+textInput('password','Mật khẩu','','type="password" autocomplete="current-password" required'),'Đăng nhập'],
     password:['Đổi mật khẩu','Thiết lập mật khẩu riêng trước khi sử dụng hệ thống.',textInput('current','Mật khẩu hiện tại','','type="password" autocomplete="current-password" required')+textInput('password','Mật khẩu mới (ít nhất 14 ký tự)','','type="password" autocomplete="new-password" minlength="14" required')+textInput('confirm','Nhập lại mật khẩu mới','','type="password" autocomplete="new-password" minlength="14" required'),'Đổi mật khẩu'],
   };
   const [heading,sub,fields,button]=definitions[mode];
   app.innerHTML='<main class="auth-wrap"><div class="auth-brand"><div class="logo" aria-hidden="true">ĐH</div><h1>Điều phối đơn hàng</h1><p>Theo dõi mua sắm hàng hóa, thuê dịch vụ và tổng hợp tình hình triển khai hằng tuần.</p></div>'+
     '<section class="auth-card"><h2>'+heading+'</h2><p class="sub">'+sub+'</p><form id="auth-form" class="form">'+fields+'<p class="error" role="alert"></p>'+
-    '<button type="submit" class="button primary">'+button+'</button></form><p class="sub small" id="auth-link">'+(mode==='setup'?'<a href="/">Về đăng nhập</a>':'')+'</p></section></main>';
+    '<button type="submit" class="button primary">'+button+'</button></form><p class="sub small" id="auth-link"></p></section></main>';
   const form=app.querySelector('form');
   submit(form,async data=>{
-    if (mode==='setup') {await api('/setup','POST',data);history.replaceState({},'','/');authView('login');toast('Đã tạo Admin. Anh có thể đăng nhập.');return;}
     if (mode==='password') {
       if (data.password!==data.confirm) throw new Error('Hai mật khẩu mới chưa trùng khớp.');
       await api('/password','POST',data);state.user=null;authView('login');toast('Đã đổi mật khẩu. Vui lòng đăng nhập lại.');return;
     }
     state.user=await api('/login','POST',data);history.replaceState({},'','/');await render();
   });
-  if(mode==='login') api('/setup').then(data=>{
-    const link=app.querySelector('#auth-link');
-    if (link&&data.available) link.innerHTML='<a href="/setup-admin">Khởi tạo Admin</a>';
-  }).catch(()=>{});
   if(mode==='password') {
     app.querySelector('#auth-link').innerHTML='<button type="button" class="link">Đăng xuất</button>';
     app.querySelector('#auth-link button').onclick=logout;
@@ -226,14 +220,14 @@ async function accountModal(current,available) {
     (edit?'<p class="mono">'+e(current.id)+'</p>':
       '<label>Mã nhân viên<select name="id">'+available.map(id=>option(id,id,defaultId)).join('')+'</select></label>')+
     textInput('name','Họ tên',current?.name??templates[Number(defaultId?.slice(2))-1],'required maxlength="240"')+
-    textInput('email','Email',current?.email??(defaultId.toLowerCase()+'@example.com'),'type="email" required')+
+    textInput('email','Email',current?.email??(defaultId.toLowerCase()+'@pvcfc.com.vn'),'type="email" required')+
     (edit?'<label class="checkbox"><input type="checkbox" name="active" '+(current.active?'checked':'')+'>Cho phép truy cập</label>':'')+
     '<p class="error" role="alert"></p><div class="dialog-foot"><button type="submit" class="button primary">'+(edit?'Lưu tài khoản':'Tạo tài khoản')+'</button></div></form>');
   const form=dialogBody.querySelector('form');
   if(!edit) form.elements.id.onchange=()=>{
     const id=form.elements.id.value;
     form.elements.name.value=templates[Number(id.slice(2))-1];
-    form.elements.email.value=id.toLowerCase()+'@example.com';
+    form.elements.email.value=id.toLowerCase()+'@pvcfc.com.vn';
   };
   submit(form,async data=>{
     if(edit) {
@@ -260,12 +254,12 @@ async function accounts(page) {
     panel('Danh sách tài khoản',table(['Mã','Họ tên','Email','Vai trò','Trạng thái','Mật khẩu','Thao tác'],rows));
   page.querySelector('#add-user')?.addEventListener('click',()=>accountModal(null,available));
   page.querySelector('#seed-users')?.addEventListener('click',()=>{
-    modal('Tạo tài khoản mẫu','<form class="form"><p class="sub">Tạo '+available.length+' tài khoản còn thiếu với tên trong tài liệu Word và email mẫu @example.com. Sau khi tạo, có thể sửa từng email để sử dụng thực tế.</p>'+
+    modal('Tạo tài khoản mẫu','<form class="form"><p class="sub">Tạo '+available.length+' tài khoản còn thiếu với tên trong tài liệu Word và email mẫu @pvcfc.com.vn. Sau khi tạo, có thể sửa từng email để sử dụng thực tế.</p>'+
       '<p class="error" role="alert"></p><div class="dialog-foot"><button type="submit" class="button primary">Tạo tài khoản mẫu</button></div></form>');
     submit(dialogBody.querySelector('form'),async()=>{
       const credentials=[];
       for(const id of available) {
-        const email=id.toLowerCase()+'@example.com';
+        const email=id.toLowerCase()+'@pvcfc.com.vn';
         try {credentials.push({...await api('/users','POST',{id,name:templates[Number(id.slice(2))-1],email}),email});}
         catch(error) {
           if(credentials.length) {passwordReceipt(credentials);toast('Đã tạo '+credentials.length+' tài khoản. '+error.message);await render();return;}
@@ -286,7 +280,7 @@ async function accounts(page) {
   });
 }
 const actions={
-  setup:'Khởi tạo Admin',login:'Đăng nhập',logout:'Đăng xuất',password_changed:'Đổi mật khẩu',
+  login:'Đăng nhập',logout:'Đăng xuất',password_changed:'Đổi mật khẩu',
   user_created:'Cấp tài khoản',user_reset:'Cấp lại mật khẩu',user_updated:'Sửa tài khoản',user_locked:'Khóa tài khoản',
   report_closed:'Chốt báo cáo',report_exported:'Xuất báo cáo',import_batch:'Ghi lô Excel',
 };
@@ -386,7 +380,7 @@ function download(blob,name) {
   element.href=href;element.download=name;document.body.append(element);element.click();element.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
 async function render() {
-  if (!state.user||state.user.must_change||location.pathname==='/setup-admin') return authView();
+  if (!state.user||state.user.must_change) return authView();
   const requested=location.hash.slice(1)||'dashboard';
   const screen=(role()?nav:nav.slice(0,2)).some(([id])=>id===requested)?requested:'dashboard';
   const page=shell(screen);

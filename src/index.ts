@@ -15,7 +15,6 @@ function secure(response: Response) {
 async function handle(req: Request, env:Env,ctx:ExecutionContext) {
   const url=new URL(req.url), {pathname}=url;
   if (!pathname.startsWith('/api/')) {
-    if (pathname==='/setup-admin') return env.ASSETS.fetch(new Request(new URL('/',url),req));
     return env.ASSETS.fetch(req);
   }
   if (!['GET','HEAD'].includes(req.method)) {

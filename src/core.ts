@@ -1,7 +1,6 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
-  SETUP_TOKEN?: string;
 }
 export interface User {
   id: string;

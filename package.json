@@ -9,7 +9,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "migrate": "wrangler d1 migrations apply DB --local",
-    "migrate:remote": "wrangler d1 migrations apply quan-ly-don-hang --remote"
+    "migrate:remote": "wrangler d1 migrations apply quan-ly-don-hang-dang-nhap --remote"
   },
   "keywords": [],
   "author": "",
